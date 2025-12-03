@@ -440,6 +440,15 @@ export class ConfigService {
 
   private env: Env;
 
+  private sanitizeEnvValue(value?: string) {
+    if (!value) return undefined;
+    const trimmed = value.trim();
+    if (!trimmed) return undefined;
+    // Treat placeholders like "${PORT}" as undefined so we can fallback to real envs (e.g., Railway injected vars)
+    if (/^\$\{.+\}$/.test(trimmed)) return undefined;
+    return trimmed;
+  }
+
   public get<T = any>(key: Key) {
     return this.env[key] as T;
   }
@@ -454,6 +463,15 @@ export class ConfigService {
   }
 
   private envProcess(): Env {
+    const dbUri =
+      this.sanitizeEnvValue(process.env.DATABASE_CONNECTION_URI) ||
+      this.sanitizeEnvValue(process.env.DATABASE_URL) ||
+      '';
+
+    const redisUri =
+      this.sanitizeEnvValue(process.env.CACHE_REDIS_URI) || this.sanitizeEnvValue(process.env.REDIS_URL) || '';
+    const redisEnabled = process.env?.CACHE_REDIS_ENABLED === 'true' && !!redisUri;
+
     return {
       SERVER: {
         NAME: process.env?.SERVER_NAME || 'evolution',
@@ -482,7 +500,7 @@ export class ConfigService {
       },
       DATABASE: {
         CONNECTION: {
-          URI: process.env.DATABASE_CONNECTION_URI || '',
+          URI: dbUri,
           CLIENT_NAME: process.env.DATABASE_CONNECTION_CLIENT_NAME || 'evolution',
         },
         PROVIDER: process.env.DATABASE_PROVIDER || 'postgresql',
@@ -841,8 +859,8 @@ export class ConfigService {
       },
       CACHE: {
         REDIS: {
-          ENABLED: process.env?.CACHE_REDIS_ENABLED === 'true',
-          URI: process.env?.CACHE_REDIS_URI || '',
+          ENABLED: redisEnabled,
+          URI: redisUri,
           PREFIX_KEY: process.env?.CACHE_REDIS_PREFIX_KEY || 'evolution-cache',
           TTL: Number.parseInt(process.env?.CACHE_REDIS_TTL) || 604800,
           SAVE_INSTANCES: process.env?.CACHE_REDIS_SAVE_INSTANCES === 'true',
